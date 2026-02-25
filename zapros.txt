@@ -1,0 +1,76 @@
+-- 1. Полная информация о покупке (3 JOIN)
+SELECT
+    pu.player_name,
+    g.title,
+    pub.name AS publisher,
+    pl.name AS platform,
+    g.price,
+    g.status
+FROM purchases pu
+JOIN games g ON pu.game_id = g.game_id
+JOIN platforms pl ON g.platform_id = pl.platform_id
+JOIN publishers pub ON g.publisher_id = pub.publisher_id;
+
+-- 2. Игры, выпущенные в стране, отличной от страны разработки (международные релизы)
+SELECT g.title, dc.name AS dev_country, pc.name AS pub_country
+FROM games g
+JOIN countries dc ON g.dev_country_id = dc.country_id
+JOIN countries pc ON g.pub_country_id = pc.country_id
+WHERE dc.country_id != pc.country_id;
+
+-- 3. Потенциальная выручка издателей (SUM по цене игр)
+SELECT pub.name, SUM(g.price) AS total_revenue_potential
+FROM publishers pub
+JOIN games g ON pub.publisher_id = g.publisher_id
+GROUP BY pub.name
+ORDER BY total_revenue_potential DESC;
+
+-- 4. Средняя цена игры по платформам
+SELECT pl.name, ROUND(AVG(g.price), 2) AS avg_price
+FROM games g
+JOIN platforms pl ON g.platform_id = pl.platform_id
+GROUP BY pl.name;
+
+-- 5. Издатели с более чем одной игрой (HAVING)
+SELECT pub.name, COUNT(g.game_id) AS games_count
+FROM publishers pub
+JOIN games g ON pub.publisher_id = g.publisher_id
+GROUP BY pub.name
+HAVING COUNT(g.game_id) > 1;
+
+-- 6. Платформы без игр (LEFT JOIN + IS NULL)
+SELECT pl.name, pl.manufacturer
+FROM platforms pl
+LEFT JOIN games g ON pl.platform_id = g.platform_id
+WHERE g.game_id IS NULL;
+
+-- 7. Игроки, купившие игры дешевле среднего (подзапрос)
+SELECT pu.player_name, g.title, g.price
+FROM purchases pu
+JOIN games g ON pu.game_id = g.game_id
+WHERE g.price < (SELECT AVG(price) FROM games);
+
+-- 8. Увеличение цены на 10% для анонсированных игр
+UPDATE games SET price = price * 1.10 WHERE status = 'Announced';
+
+-- 9. Удаление покупок отменённых игр (каскадное удаление, но показана логика)
+DELETE FROM purchases
+WHERE game_id IN (SELECT game_id FROM games WHERE status = 'Cancelled');
+
+-- 10. Рейтинг игр по цене внутри статуса (оконная функция)
+SELECT title, status, price,
+       RANK() OVER (PARTITION BY status ORDER BY price DESC) AS rank_in_status
+FROM games;
+
+11 добалние
+INSERT INTO games (title, platform_id, publisher_id, dev_country_id, pub_country_id, release_date, status, price)
+VALUES (
+    'Cyberpunk 2077',
+    (SELECT platform_id FROM platforms WHERE name = 'PC'),
+    (SELECT publisher_id FROM publishers WHERE name = 'CD Projekt'), 
+    (SELECT country_id FROM countries WHERE code = 'PL'),
+    (SELECT country_id FROM countries WHERE code = 'PL'),
+    '2020-12-10 00:00:00',
+    'Released',
+    59.99
+);
